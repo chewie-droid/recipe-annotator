@@ -1,0 +1,55 @@
+[31m[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.[0m
+ * Running on all addresses (0.0.0.0)
+ * Running on http://127.0.0.1:5001
+ * Running on http://192.168.4.30:5001
+[33mPress CTRL+C to quit[0m
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 482-370-769
+127.0.0.1 - - [28/Mar/2026 14:31:04] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [28/Mar/2026 14:31:30] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [28/Mar/2026 14:37:04] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [28/Mar/2026 14:37:13] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [28/Mar/2026 14:37:19] "GET /static/style.css HTTP/1.1" 200 -
+127.0.0.1 - - [28/Mar/2026 14:37:19] "GET /static/app.js HTTP/1.1" 200 -
+127.0.0.1 - - [28/Mar/2026 14:56:40] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [28/Mar/2026 14:56:40] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [28/Mar/2026 14:56:49] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [28/Mar/2026 14:56:55] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [28/Mar/2026 15:45:57] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [28/Mar/2026 15:46:10] "GET / HTTP/1.1" 200 -
+ * Detected change in '/Users/peterchiu/Code/recipe-annotator/app.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 482-370-769
+127.0.0.1 - - [28/Mar/2026 15:49:09] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [28/Mar/2026 15:49:11] "GET / HTTP/1.1" 200 -
+/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/multiprocessing/resource_tracker.py:396: UserWarning: resource_tracker: There appear to be 1 leaked semaphore objects to clean up at shutdown: {'/mp-oi55ou68'}
+  warnings.warn(
+[31m[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.[0m
+ * Running on all addresses (0.0.0.0)
+ * Running on http://127.0.0.1:5001
+ * Running on http://192.168.4.30:5001
+[33mPress CTRL+C to quit[0m
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 482-370-769
+127.0.0.1 - - [28/Mar/2026 16:00:27] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [28/Mar/2026 16:00:27] "GET /static/style.css HTTP/1.1" 200 -
+127.0.0.1 - - [28/Mar/2026 16:00:27] "GET /static/app.js HTTP/1.1" 200 -
+127.0.0.1 - - [28/Mar/2026 16:00:27] "GET /api/nyt/status HTTP/1.1" 200 -
+127.0.0.1 - - [28/Mar/2026 16:00:27] "GET /api/recipes HTTP/1.1" 200 -
+127.0.0.1 - - [28/Mar/2026 16:00:31] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [28/Mar/2026 16:00:31] "GET /static/style.css HTTP/1.1" 200 -
+127.0.0.1 - - [28/Mar/2026 16:00:31] "GET /static/app.js HTTP/1.1" 200 -
+127.0.0.1 - - [28/Mar/2026 16:00:32] "GET /api/nyt/status HTTP/1.1" 200 -
+127.0.0.1 - - [28/Mar/2026 16:00:32] "GET /api/recipes HTTP/1.1" 200 -
+127.0.0.1 - - [28/Mar/2026 16:03:42] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [28/Mar/2026 16:03:42] "GET /static/style.css HTTP/1.1" 200 -
+127.0.0.1 - - [28/Mar/2026 16:03:42] "GET /static/app.js HTTP/1.1" 200 -
+127.0.0.1 - - [28/Mar/2026 16:03:43] "GET /api/nyt/status HTTP/1.1" 200 -
+127.0.0.1 - - [28/Mar/2026 16:03:43] "GET /api/recipes HTTP/1.1" 200 -
+127.0.0.1 - - [28/Mar/2026 16:23:04] "GET /static/style.css HTTP/1.1" 200 -
+127.0.0.1 - - [28/Mar/2026 16:23:04] "GET /static/app.js HTTP/1.1" 200 -
+127.0.0.1 - - [28/Mar/2026 16:23:04] "GET /api/recipes HTTP/1.1" 200 -
+127.0.0.1 - - [28/Mar/2026 16:23:04] "GET / HTTP/1.1" 200 -

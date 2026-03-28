@@ -3,7 +3,7 @@
 {% block content %}
 
 <div style="max-width:560px; margin:0 auto;">
-  <a href="/" class="btn btn-sm" style="margin-bottom:16px;">
+  <a href="{{ url_for('index') }}" class="btn btn-sm" style="margin-bottom:16px;">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
     Back
   </a>
@@ -129,7 +129,7 @@
 // ---- Status Check ----
 
 async function checkStatus() {
-  const res = await fetch('/api/nyt/status');
+  const res = await fetch(window.APP_BASE + '/api/nyt/status');
   const data = await res.json();
   renderStatus(data);
 }
@@ -188,7 +188,7 @@ async function doPasswordLogin() {
   status.innerHTML = '<span class="text-muted">Connecting to NYT...</span>';
 
   try {
-    const res = await fetch('/api/nyt/login/password', {
+    const res = await fetch(window.APP_BASE + '/api/nyt/login/password', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({ email, password }),
@@ -224,7 +224,7 @@ async function startBrowserLogin(method) {
   statusEl.innerHTML = '<span class="text-muted">Launching browser window...</span>';
 
   try {
-    const res = await fetch('/api/nyt/login/browser', {
+    const res = await fetch(window.APP_BASE + '/api/nyt/login/browser', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({ method }),
@@ -289,7 +289,7 @@ async function testSession() {
   el.style.display = 'block';
   el.innerHTML = '<span class="text-muted">Testing connection...</span>';
 
-  const res = await fetch('/api/nyt/test');
+  const res = await fetch(window.APP_BASE + '/api/nyt/test');
   const data = await res.json();
 
   if (data.working) {
@@ -302,7 +302,7 @@ async function testSession() {
 async function doLogout() {
   if (!confirm('Sign out of NYT Cooking? You will need to log in again to import subscriber recipes.')) return;
 
-  await fetch('/api/nyt/logout', { method: 'POST' });
+  await fetch(window.APP_BASE + '/api/nyt/logout', { method: 'POST' });
   toast('Signed out of NYT Cooking.');
   checkStatus();
 }

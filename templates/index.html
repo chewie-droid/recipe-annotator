@@ -26,7 +26,7 @@
 let allRecipes = [];
 
 async function loadRecipes() {
-  const res = await fetch('/api/recipes');
+  const res = await fetch(window.APP_BASE + '/api/recipes');
   allRecipes = await res.json();
   renderRecipes(allRecipes);
 }
@@ -41,7 +41,7 @@ function renderRecipes(recipes) {
   }
   empty.style.display = 'none';
   grid.innerHTML = recipes.map(r => `
-    <a href="/recipe/${r.id}" class="recipe-card card">
+    <a href="${window.APP_BASE}/recipe/${r.id}" class="recipe-card card">
       ${r.image_url ? `<img class="card-img" src="${escHtml(r.image_url)}" alt="" onerror="this.style.display='none'">` : ''}
       <div class="card-body">
         <h3>${escHtml(r.title)}</h3>

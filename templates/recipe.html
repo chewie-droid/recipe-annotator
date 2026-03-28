@@ -117,14 +117,14 @@ const ICON = {
 };
 
 async function loadRecipe() {
-  const res = await fetch(`/api/recipes/${RECIPE_ID}`);
+  const res = await fetch(window.APP_BASE + `/api/recipes/${RECIPE_ID}`);
   if (!res.ok) { document.getElementById('recipeContent').innerHTML = '<p>Recipe not found.</p>'; return; }
   recipe = await res.json();
   renderRecipe();
 }
 
 async function loadDiff() {
-  const res = await fetch(`/api/recipes/${RECIPE_ID}/diff`);
+  const res = await fetch(window.APP_BASE + `/api/recipes/${RECIPE_ID}/diff`);
   if (res.ok) diffData = await res.json();
 }
 
@@ -345,7 +345,7 @@ function renderRecipe() {
 
   el.innerHTML = `
     <div class="recipe-header">
-      <a href="/" class="btn btn-sm" style="margin-bottom:12px;">
+      <a href="${window.APP_BASE}/" class="btn btn-sm" style="margin-bottom:12px;">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
         Back
       </a>
@@ -377,8 +377,8 @@ function renderRecipe() {
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
         Share
       </button>
-      <a href="/api/recipes/${r.id}/export/html" class="btn" download>Export HTML</a>
-      <a href="/api/recipes/${r.id}/export/pdf" class="btn" download>Export PDF</a>
+      <a href="${window.APP_BASE}/api/recipes/${r.id}/export/html" class="btn" download>Export HTML</a>
+      <a href="${window.APP_BASE}/api/recipes/${r.id}/export/pdf" class="btn" download>Export PDF</a>
       <button class="btn btn-danger" onclick="deleteRecipe()">${ICON.trash} Delete</button>
     </div>
 
@@ -447,7 +447,7 @@ async function saveItemEdit() {
   const items = targetType === 'ingredient' ? recipe.ingredients : recipe.instructions;
   if (newValue === items[index]) { closeModal('editItemModal'); return; }
 
-  const res = await fetch(`/api/recipes/${RECIPE_ID}/edits`, {
+  const res = await fetch(window.APP_BASE + `/api/recipes/${RECIPE_ID}/edits`, {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({ target_type: targetType, action: 'edit', target_index: index, new_value: newValue })
@@ -475,7 +475,7 @@ async function saveItemAdd() {
   const newValue = document.getElementById('addItemValue').value.trim();
   if (!newValue) { toast('Please enter a value.'); return; }
 
-  const res = await fetch(`/api/recipes/${RECIPE_ID}/edits`, {
+  const res = await fetch(window.APP_BASE + `/api/recipes/${RECIPE_ID}/edits`, {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({ target_type: targetType, action: 'add', target_index: index, new_value: newValue })
@@ -494,7 +494,7 @@ async function removeItem(targetType, index) {
   const label = targetType === 'ingredient' ? 'ingredient' : 'step';
   if (!confirm(`Remove this ${label}?\n\n"${items[index]}"`)) return;
 
-  const res = await fetch(`/api/recipes/${RECIPE_ID}/edits`, {
+  const res = await fetch(window.APP_BASE + `/api/recipes/${RECIPE_ID}/edits`, {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({ target_type: targetType, action: 'remove', target_index: index })
@@ -510,7 +510,7 @@ async function removeItem(targetType, index) {
 async function undoEdit(editId) {
   if (!confirm('Undo this change?')) return;
 
-  const res = await fetch(`/api/recipes/${RECIPE_ID}/edits/${editId}/undo`, { method: 'POST' });
+  const res = await fetch(window.APP_BASE + `/api/recipes/${RECIPE_ID}/edits/${editId}/undo`, { method: 'POST' });
   if (!res.ok) { toast('Failed to undo.'); return; }
 
   toast('Change undone.');
@@ -547,7 +547,7 @@ async function saveAnnotation() {
   if (!content) { toast('Please write something.'); return; }
 
   if (editId) {
-    await fetch(`/api/annotations/${editId}`, {
+    await fetch(window.APP_BASE + `/api/annotations/${editId}`, {
       method: 'PUT',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({ annotation_type: type, content })
@@ -556,7 +556,7 @@ async function saveAnnotation() {
     const targetType = document.getElementById('annTargetType').value;
     const targetIndex = document.getElementById('annTargetIndex').value;
     const originalText = document.getElementById('annOriginalText').value;
-    await fetch(`/api/recipes/${RECIPE_ID}/annotations`, {
+    await fetch(window.APP_BASE + `/api/recipes/${RECIPE_ID}/annotations`, {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({
@@ -575,15 +575,15 @@ async function saveAnnotation() {
 
 async function deleteAnnotation(id) {
   if (!confirm('Delete this annotation?')) return;
-  await fetch(`/api/annotations/${id}`, { method: 'DELETE' });
+  await fetch(window.APP_BASE + `/api/annotations/${id}`, { method: 'DELETE' });
   toast('Annotation deleted.');
   await loadRecipe();
 }
 
 async function deleteRecipe() {
   if (!confirm('Delete this recipe and all its annotations? This cannot be undone.')) return;
-  await fetch(`/api/recipes/${RECIPE_ID}`, { method: 'DELETE' });
-  window.location.href = '/';
+  await fetch(window.APP_BASE + `/api/recipes/${RECIPE_ID}`, { method: 'DELETE' });
+  window.location.href = window.APP_BASE + '/';
 }
 
 // ---- Share ----
@@ -599,7 +599,7 @@ function openShareModal() {
 async function doShare() {
   const include_annotations = document.getElementById('shareAnnotations').checked;
   const note = document.getElementById('shareNote').value;
-  const res = await fetch(`/api/recipes/${RECIPE_ID}/share`, {
+  const res = await fetch(window.APP_BASE + `/api/recipes/${RECIPE_ID}/share`, {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({ include_annotations, note })

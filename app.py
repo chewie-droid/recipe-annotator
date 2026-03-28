@@ -1753,6 +1753,23 @@ def get_local_ip():
 if __name__ == '__main__':
     init_db()
     port = int(os.environ.get('PORT', 5000))
+
+    # Support running behind a reverse proxy under a sub-path.
+    # Set SCRIPT_NAME env var (e.g. "/recipes") to enable this.
+    script_name = os.environ.get('SCRIPT_NAME', '').rstrip('/')
+    if script_name:
+        class ScriptNameMiddleware:
+            def __init__(self, wsgi_app, script_name):
+                self.wsgi_app = wsgi_app
+                self.script_name = script_name
+            def __call__(self, environ, start_response):
+                environ['SCRIPT_NAME'] = self.script_name
+                path_info = environ.get('PATH_INFO', '')
+                if path_info.startswith(self.script_name):
+                    environ['PATH_INFO'] = path_info[len(self.script_name):]
+                return self.wsgi_app(environ, start_response)
+        app.wsgi_app = ScriptNameMiddleware(app.wsgi_app, script_name)
+
     local_ip = get_local_ip()
     print(f"\n{'='*60}")
     print(f"  Recipe Annotator is running!")

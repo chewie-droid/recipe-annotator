@@ -53,7 +53,7 @@ async function doImport() {
   status.innerHTML = '<span style="color:var(--text-muted);">Fetching recipe data...</span>';
 
   try {
-    const res = await fetch('/api/import', {
+    const res = await fetch(window.APP_BASE + '/api/import', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url }),
@@ -68,7 +68,7 @@ async function doImport() {
     }
 
     // Save the recipe
-    const saveRes = await fetch('/api/recipes', {
+    const saveRes = await fetch(window.APP_BASE + '/api/recipes', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -78,7 +78,7 @@ async function doImport() {
     document.getElementById('importUrl').value = '';
     status.style.display = 'none';
     toast('Recipe imported!');
-    window.location.href = `/recipe/${saved.id}`;
+    window.location.href = window.APP_BASE + `/recipe/${saved.id}`;
   } catch (err) {
     status.innerHTML = `<span style="color:#c0392b;">Error: ${escHtml(err.message)}</span>`;
   }
@@ -114,7 +114,7 @@ async function doManualAdd() {
     tags,
   };
 
-  const res = await fetch('/api/recipes', {
+  const res = await fetch(window.APP_BASE + '/api/recipes', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
@@ -122,7 +122,7 @@ async function doManualAdd() {
   const saved = await res.json();
   closeModal('manualModal');
   toast('Recipe added!');
-  window.location.href = `/recipe/${saved.id}`;
+  window.location.href = window.APP_BASE + `/recipe/${saved.id}`;
 }
 
 function openImportModal() {

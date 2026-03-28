@@ -127,7 +127,7 @@ function goToThisWeek() {
 async function loadOrCreatePlan() {
   document.getElementById('weekLabel').textContent = 'Week of ' + formatDate(currentWeekStart, 0);
   try {
-    const res = await fetch('/api/meal-plans', {
+    const res = await fetch(window.APP_BASE + '/api/meal-plans', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({ week_start: currentWeekStart }),
@@ -142,7 +142,7 @@ async function loadOrCreatePlan() {
 
 async function loadPlan() {
   try {
-    const res = await fetch('/api/meal-plans/' + currentPlanId);
+    const res = await fetch(window.APP_BASE + '/api/meal-plans/' + currentPlanId);
     const plan = await res.json();
     planSlots = plan.slots || [];
     renderWeekGrid();
@@ -156,7 +156,7 @@ async function loadPlan() {
 
 async function loadRecipes() {
   try {
-    const res = await fetch('/api/recipes');
+    const res = await fetch(window.APP_BASE + '/api/recipes');
     allRecipes = await res.json();
     renderSidebarRecipes(allRecipes);
   } catch (err) {
@@ -321,7 +321,7 @@ document.getElementById('weekGrid').addEventListener('drop', function(e) {
   var day = parseInt(zone.getAttribute('data-day'));
   var mealType = zone.getAttribute('data-meal-type');
 
-  fetch('/api/meal-plans/' + currentPlanId + '/slots', {
+  fetch(window.APP_BASE + '/api/meal-plans/' + currentPlanId + '/slots', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({ day_of_week: day, meal_type: mealType, recipe_id: recipeId }),
@@ -346,7 +346,7 @@ document.getElementById('weekGrid').addEventListener('click', function(e) {
   if (removeBtn) {
     e.preventDefault();
     var slotId = parseInt(removeBtn.getAttribute('data-slot-id'));
-    fetch('/api/meal-plans/' + currentPlanId + '/slots/' + slotId, { method: 'DELETE' })
+    fetch(window.APP_BASE + '/api/meal-plans/' + currentPlanId + '/slots/' + slotId, { method: 'DELETE' })
       .then(function(res) {
         if (res.ok) { toast('Removed'); loadPlan(); }
       });
@@ -397,7 +397,7 @@ function addKidItem(day, mealType, inputEl) {
   var currentItems = (slot && slot.items) ? slot.items.slice() : [];
   currentItems.push(text);
 
-  fetch('/api/meal-plans/' + currentPlanId + '/slots', {
+  fetch(window.APP_BASE + '/api/meal-plans/' + currentPlanId + '/slots', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({ day_of_week: day, meal_type: mealType, items: currentItems }),
@@ -421,7 +421,7 @@ function removeKidItem(day, mealType, idx) {
     method = 'DELETE';
     fetch(url, { method: method }).then(function() { loadPlan(); });
   } else {
-    fetch('/api/meal-plans/' + currentPlanId + '/slots', {
+    fetch(window.APP_BASE + '/api/meal-plans/' + currentPlanId + '/slots', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({ day_of_week: day, meal_type: mealType, items: newItems }),
@@ -434,7 +434,7 @@ function removeKidItem(day, mealType, idx) {
 async function loadShoppingList() {
   if (!currentPlanId) return;
   try {
-    const res = await fetch('/api/meal-plans/' + currentPlanId + '/shopping-list');
+    const res = await fetch(window.APP_BASE + '/api/meal-plans/' + currentPlanId + '/shopping-list');
     const data = await res.json();
     renderShoppingList(data.items || []);
   } catch (err) {
@@ -475,7 +475,7 @@ document.getElementById('shoppingListContainer').addEventListener('change', func
   var checked = cb.checked;
 
   if (isCustom && itemId) {
-    fetch('/api/meal-plans/' + currentPlanId + '/shopping-list/items/' + itemId, {
+    fetch(window.APP_BASE + '/api/meal-plans/' + currentPlanId + '/shopping-list/items/' + itemId, {
       method: 'PUT',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({ is_checked: checked }),
@@ -490,7 +490,7 @@ document.getElementById('shoppingListContainer').addEventListener('click', funct
   var del = e.target.closest('.shopping-delete');
   if (!del) return;
   var itemId = del.getAttribute('data-item-id');
-  fetch('/api/meal-plans/' + currentPlanId + '/shopping-list/items/' + itemId, { method: 'DELETE' })
+  fetch(window.APP_BASE + '/api/meal-plans/' + currentPlanId + '/shopping-list/items/' + itemId, { method: 'DELETE' })
     .then(function() { toast('Item removed'); loadShoppingList(); });
 });
 
@@ -503,7 +503,7 @@ function saveCustomItem() {
   var text = document.getElementById('customItemText').value.trim();
   if (!text) return;
 
-  fetch('/api/meal-plans/' + currentPlanId + '/shopping-list/items', {
+  fetch(window.APP_BASE + '/api/meal-plans/' + currentPlanId + '/shopping-list/items', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({ ingredient_text: text }),
@@ -515,7 +515,7 @@ function saveCustomItem() {
 }
 
 function openInstacart() {
-  fetch('/api/meal-plans/' + currentPlanId + '/shopping-list/instacart')
+  fetch(window.APP_BASE + '/api/meal-plans/' + currentPlanId + '/shopping-list/instacart')
     .then(function(res) { return res.json(); })
     .then(function(data) {
       if (data.url) {
