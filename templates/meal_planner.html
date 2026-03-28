@@ -1,0 +1,546 @@
+{% extends "base.html" %}
+{% block title %}Meal Planner - Recipe Annotator{% endblock %}
+
+{% block content %}
+<style>
+  /* Override container max-width for full-width planner */
+  main > .container { max-width: 1400px; }
+</style>
+
+<div class="planner-header">
+  <div class="week-nav">
+    <button class="btn btn-sm" onclick="changeWeek(-1)">&larr; Prev Week</button>
+    <h2 id="weekLabel">Week of ...</h2>
+    <button class="btn btn-sm" onclick="changeWeek(1)">Next Week &rarr;</button>
+  </div>
+  <button class="btn btn-sm" onclick="goToThisWeek()">This Week</button>
+</div>
+
+<div class="planner-wrapper">
+  <!-- Left: Week Calendar Grid -->
+  <div class="planner-calendar">
+    <div class="week-grid" id="weekGrid">
+      <!-- Populated by JS -->
+    </div>
+  </div>
+
+  <!-- Right: Sidebar with tabs -->
+  <div class="planner-sidebar">
+    <div class="sidebar-tabs">
+      <button class="tab-btn active" data-tab="recipes" onclick="switchTab('recipes')">Recipes</button>
+      <button class="tab-btn" data-tab="shopping" onclick="switchTab('shopping')">Shopping List</button>
+    </div>
+
+    <!-- Recipes Tab -->
+    <div class="tab-content" id="recipes-tab">
+      <div class="sidebar-search">
+        <input type="text" id="recipeSearchInput" placeholder="Search recipes..." oninput="filterSidebarRecipes()">
+      </div>
+      <div class="recipe-drag-list" id="recipeDragList">
+        <!-- Populated by JS -->
+      </div>
+    </div>
+
+    <!-- Shopping List Tab -->
+    <div class="tab-content" id="shopping-tab" style="display:none;">
+      <div class="shopping-actions">
+        <button class="btn btn-sm" onclick="openAddCustomItem()">+ Add Item</button>
+        <button class="btn btn-sm btn-primary" onclick="openInstacart()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 002 1.61h9.72a2 2 0 002-1.61L23 6H6"/></svg>
+          Instacart
+        </button>
+      </div>
+      <div class="shopping-list" id="shoppingListContainer">
+        <!-- Populated by JS -->
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Add Custom Item Modal -->
+<div class="modal-overlay" id="customItemModal">
+  <div class="modal">
+    <h2>Add Custom Item</h2>
+    <div class="form-group">
+      <label for="customItemText">Item</label>
+      <input type="text" id="customItemText" placeholder="e.g. Paper towels">
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal('customItemModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveCustomItem()">Add</button>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+const MEAL_TYPES = ['breakfast', 'lunch', 'dinner', 'snack_pack', 'packed_lunch'];
+const KID_MEAL_TYPES = ['snack_pack', 'packed_lunch'];
+const MEAL_LABELS = {
+  breakfast: 'Breakfast',
+  lunch: 'Lunch',
+  dinner: 'Dinner',
+  snack_pack: 'Snack Pack',
+  packed_lunch: 'Packed Lunch',
+};
+const DAY_NAMES = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+
+let currentPlanId = null;
+let currentWeekStart = null;
+let allRecipes = [];
+let planSlots = [];
+let checkedItems = {};
+let draggedRecipeId = null;
+
+// ─── Week Navigation ───
+
+function mondayOfWeek(dateStr) {
+  const d = dateStr ? new Date(dateStr + 'T00:00:00') : new Date();
+  const day = d.getDay();
+  const diff = d.getDate() - day + (day === 0 ? -6 : 1);
+  const monday = new Date(d.setDate(diff));
+  return monday.toISOString().split('T')[0];
+}
+
+function formatDate(isoStr, dayOffset) {
+  const d = new Date(isoStr + 'T00:00:00');
+  d.setDate(d.getDate() + dayOffset);
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+function changeWeek(delta) {
+  const d = new Date(currentWeekStart + 'T00:00:00');
+  d.setDate(d.getDate() + (delta * 7));
+  currentWeekStart = d.toISOString().split('T')[0];
+  loadOrCreatePlan();
+}
+
+function goToThisWeek() {
+  currentWeekStart = mondayOfWeek();
+  loadOrCreatePlan();
+}
+
+// ─── Plan Loading ───
+
+async function loadOrCreatePlan() {
+  document.getElementById('weekLabel').textContent = 'Week of ' + formatDate(currentWeekStart, 0);
+  try {
+    const res = await fetch('/api/meal-plans', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ week_start: currentWeekStart }),
+    });
+    const data = await res.json();
+    currentPlanId = data.id;
+    await loadPlan();
+  } catch (err) {
+    console.error('Failed to load/create plan:', err);
+  }
+}
+
+async function loadPlan() {
+  try {
+    const res = await fetch('/api/meal-plans/' + currentPlanId);
+    const plan = await res.json();
+    planSlots = plan.slots || [];
+    renderWeekGrid();
+    loadShoppingList();
+  } catch (err) {
+    console.error('Failed to load plan:', err);
+  }
+}
+
+// ─── Recipe Sidebar ───
+
+async function loadRecipes() {
+  try {
+    const res = await fetch('/api/recipes');
+    allRecipes = await res.json();
+    renderSidebarRecipes(allRecipes);
+  } catch (err) {
+    console.error('Failed to load recipes:', err);
+  }
+}
+
+function renderSidebarRecipes(recipes) {
+  const container = document.getElementById('recipeDragList');
+  if (!recipes.length) {
+    container.innerHTML = '<p class="text-muted" style="padding:12px;text-align:center;">No recipes yet. Import or add some first!</p>';
+    return;
+  }
+  container.innerHTML = recipes.map(function(r) {
+    return '<div class="draggable-recipe" draggable="true" data-recipe-id="' + r.id + '">' +
+      '<div class="drag-handle">&#x2807;</div>' +
+      '<div class="drag-info">' +
+        '<div class="drag-title">' + escHtml(r.title) + '</div>' +
+        (r.total_time ? '<div class="drag-meta">' + escHtml(r.total_time) + '</div>' : '') +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+
+function filterSidebarRecipes() {
+  const q = document.getElementById('recipeSearchInput').value.toLowerCase();
+  const filtered = allRecipes.filter(function(r) {
+    return r.title.toLowerCase().indexOf(q) !== -1 ||
+      (r.author || '').toLowerCase().indexOf(q) !== -1 ||
+      (r.tags || []).some(function(t) { return t.toLowerCase().indexOf(q) !== -1; });
+  });
+  renderSidebarRecipes(filtered);
+}
+
+// ─── Week Grid ───
+
+function isKidMeal(mealType) {
+  return KID_MEAL_TYPES.indexOf(mealType) !== -1;
+}
+
+function renderWeekGrid() {
+  const grid = document.getElementById('weekGrid');
+  let html = '';
+
+  for (let day = 0; day < 7; day++) {
+    const dayDate = formatDate(currentWeekStart, day);
+    html += '<div class="day-column">' +
+      '<div class="day-header">' +
+        '<strong>' + DAY_NAMES[day] + '</strong>' +
+        '<span class="day-date">' + dayDate + '</span>' +
+      '</div>';
+
+    for (let m = 0; m < MEAL_TYPES.length; m++) {
+      const mealType = MEAL_TYPES[m];
+      const slot = planSlots.find(function(s) { return s.day_of_week === day && s.meal_type === mealType; });
+      const kid = isKidMeal(mealType);
+
+      html += '<div class="meal-slot ' + (kid ? 'kid-meal' : '') + '" data-day="' + day + '" data-meal-type="' + mealType + '">' +
+        '<div class="slot-label">' + (kid ? '&#x1F9F2; ' : '') + MEAL_LABELS[mealType] + '</div>';
+
+      if (kid) {
+        html += renderKidSlot(day, mealType, slot);
+      } else {
+        html += '<div class="slot-drop-zone" data-day="' + day + '" data-meal-type="' + mealType + '">';
+        if (slot) {
+          html += '<div class="slot-recipe" data-slot-id="' + slot.id + '">' +
+            '<span class="slot-recipe-title">' + escHtml(slot.recipe_title || 'Unknown') + '</span>' +
+            '<button class="slot-remove" data-slot-id="' + slot.id + '" title="Remove">&times;</button>' +
+          '</div>';
+        } else {
+          html += '<div class="slot-empty-text">Drop recipe here</div>';
+        }
+        html += '</div>';
+      }
+
+      html += '</div>';
+    }
+
+    html += '</div>';
+  }
+
+  grid.innerHTML = html;
+}
+
+function renderKidSlot(day, mealType, slot) {
+  const items = (slot && slot.items) || [];
+  let html = '<div class="kid-items-list" data-day="' + day + '" data-meal-type="' + mealType + '">';
+
+  for (let i = 0; i < items.length; i++) {
+    html += '<div class="kid-item">' +
+      '<span class="kid-item-text">' + escHtml(items[i]) + '</span>' +
+      '<button class="kid-item-remove" data-day="' + day + '" data-meal-type="' + mealType + '" data-idx="' + i + '" title="Remove">&times;</button>' +
+    '</div>';
+  }
+  if (!items.length) {
+    html += '<div class="kid-items-empty">No items yet</div>';
+  }
+
+  html += '<div class="kid-add-row">' +
+    '<input type="text" class="kid-add-input" data-day="' + day + '" data-meal-type="' + mealType + '" placeholder="Add item...">' +
+    '<button class="kid-add-btn" data-day="' + day + '" data-meal-type="' + mealType + '">+</button>' +
+  '</div>';
+
+  html += '</div>';
+  return html;
+}
+
+// ─── Event Delegation: Drag & Drop ───
+
+// Drag start on sidebar recipes
+document.getElementById('recipeDragList').addEventListener('dragstart', function(e) {
+  var card = e.target.closest('.draggable-recipe');
+  if (!card) return;
+  draggedRecipeId = parseInt(card.getAttribute('data-recipe-id'));
+  e.dataTransfer.effectAllowed = 'copy';
+  e.dataTransfer.setData('text/plain', String(draggedRecipeId));
+  card.classList.add('dragging');
+  // Highlight all drop zones
+  var zones = document.querySelectorAll('.slot-drop-zone');
+  for (var i = 0; i < zones.length; i++) zones[i].classList.add('drop-hint');
+});
+
+document.addEventListener('dragend', function() {
+  var els = document.querySelectorAll('.dragging, .drop-hint, .drag-over');
+  for (var i = 0; i < els.length; i++) els[i].classList.remove('dragging', 'drop-hint', 'drag-over');
+  draggedRecipeId = null;
+});
+
+// Drop zone events via delegation on the week grid
+document.getElementById('weekGrid').addEventListener('dragover', function(e) {
+  var zone = e.target.closest('.slot-drop-zone');
+  if (!zone) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'copy';
+  zone.classList.add('drag-over');
+});
+
+document.getElementById('weekGrid').addEventListener('dragenter', function(e) {
+  var zone = e.target.closest('.slot-drop-zone');
+  if (!zone) return;
+  e.preventDefault();
+});
+
+document.getElementById('weekGrid').addEventListener('dragleave', function(e) {
+  var zone = e.target.closest('.slot-drop-zone');
+  if (!zone) return;
+  // Only remove highlight if we actually left the zone (not just moved to a child)
+  if (!zone.contains(e.relatedTarget)) {
+    zone.classList.remove('drag-over');
+  }
+});
+
+document.getElementById('weekGrid').addEventListener('drop', function(e) {
+  var zone = e.target.closest('.slot-drop-zone');
+  if (!zone) return;
+  e.preventDefault();
+  zone.classList.remove('drag-over');
+
+  var recipeId = draggedRecipeId || parseInt(e.dataTransfer.getData('text/plain'));
+  if (!recipeId || !currentPlanId) return;
+
+  var day = parseInt(zone.getAttribute('data-day'));
+  var mealType = zone.getAttribute('data-meal-type');
+
+  fetch('/api/meal-plans/' + currentPlanId + '/slots', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ day_of_week: day, meal_type: mealType, recipe_id: recipeId }),
+  }).then(function(res) {
+    if (res.ok) {
+      toast('Recipe added!');
+      loadPlan();
+    } else {
+      toast('Failed to add recipe');
+    }
+  }).catch(function(err) {
+    console.error('Drop failed:', err);
+    toast('Failed to add recipe');
+  });
+});
+
+// ─── Event Delegation: Slot Remove, Kid Item Add/Remove ───
+
+document.getElementById('weekGrid').addEventListener('click', function(e) {
+  // Remove recipe from slot
+  var removeBtn = e.target.closest('.slot-remove');
+  if (removeBtn) {
+    e.preventDefault();
+    var slotId = parseInt(removeBtn.getAttribute('data-slot-id'));
+    fetch('/api/meal-plans/' + currentPlanId + '/slots/' + slotId, { method: 'DELETE' })
+      .then(function(res) {
+        if (res.ok) { toast('Removed'); loadPlan(); }
+      });
+    return;
+  }
+
+  // Remove kid item
+  var kidRemove = e.target.closest('.kid-item-remove');
+  if (kidRemove) {
+    e.preventDefault();
+    var day = parseInt(kidRemove.getAttribute('data-day'));
+    var mealType = kidRemove.getAttribute('data-meal-type');
+    var idx = parseInt(kidRemove.getAttribute('data-idx'));
+    removeKidItem(day, mealType, idx);
+    return;
+  }
+
+  // Add kid item via + button
+  var addBtn = e.target.closest('.kid-add-btn');
+  if (addBtn) {
+    e.preventDefault();
+    var day2 = parseInt(addBtn.getAttribute('data-day'));
+    var mealType2 = addBtn.getAttribute('data-meal-type');
+    var input = addBtn.parentElement.querySelector('.kid-add-input');
+    if (input) addKidItem(day2, mealType2, input);
+    return;
+  }
+});
+
+// Kid item Enter key
+document.getElementById('weekGrid').addEventListener('keydown', function(e) {
+  if (e.key !== 'Enter') return;
+  var input = e.target.closest('.kid-add-input');
+  if (!input) return;
+  e.preventDefault();
+  var day = parseInt(input.getAttribute('data-day'));
+  var mealType = input.getAttribute('data-meal-type');
+  addKidItem(day, mealType, input);
+});
+
+// ─── Kid Meal Item Management ───
+
+function addKidItem(day, mealType, inputEl) {
+  var text = inputEl.value.trim();
+  if (!text) return;
+
+  var slot = planSlots.find(function(s) { return s.day_of_week === day && s.meal_type === mealType; });
+  var currentItems = (slot && slot.items) ? slot.items.slice() : [];
+  currentItems.push(text);
+
+  fetch('/api/meal-plans/' + currentPlanId + '/slots', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ day_of_week: day, meal_type: mealType, items: currentItems }),
+  }).then(function(res) {
+    if (res.ok) loadPlan();
+  }).catch(function(err) {
+    console.error('Add kid item failed:', err);
+  });
+}
+
+function removeKidItem(day, mealType, idx) {
+  var slot = planSlots.find(function(s) { return s.day_of_week === day && s.meal_type === mealType; });
+  if (!slot || !slot.items) return;
+
+  var newItems = slot.items.slice();
+  newItems.splice(idx, 1);
+
+  var url, method;
+  if (newItems.length === 0) {
+    url = '/api/meal-plans/' + currentPlanId + '/slots/' + slot.id;
+    method = 'DELETE';
+    fetch(url, { method: method }).then(function() { loadPlan(); });
+  } else {
+    fetch('/api/meal-plans/' + currentPlanId + '/slots', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ day_of_week: day, meal_type: mealType, items: newItems }),
+    }).then(function() { loadPlan(); });
+  }
+}
+
+// ─── Shopping List ───
+
+async function loadShoppingList() {
+  if (!currentPlanId) return;
+  try {
+    const res = await fetch('/api/meal-plans/' + currentPlanId + '/shopping-list');
+    const data = await res.json();
+    renderShoppingList(data.items || []);
+  } catch (err) {
+    console.error('Failed to load shopping list:', err);
+  }
+}
+
+function renderShoppingList(items) {
+  const container = document.getElementById('shoppingListContainer');
+  if (!items.length) {
+    container.innerHTML = '<p class="text-muted" style="padding:16px;text-align:center;">Add recipes and items to your meal plan to generate a shopping list.</p>';
+    return;
+  }
+
+  container.innerHTML = items.map(function(item, idx) {
+    var isChecked = item.is_custom ? item.is_checked : (checkedItems[item.item_name] || false);
+    return '<div class="shopping-item ' + (isChecked ? 'checked' : '') + '">' +
+      '<label class="shopping-check">' +
+        '<input type="checkbox" ' + (isChecked ? 'checked' : '') +
+               ' data-item-name="' + escHtml(item.item_name) + '"' +
+               ' data-item-id="' + (item.id || '') + '"' +
+               ' data-is-custom="' + (item.is_custom ? '1' : '0') + '">' +
+        '<span class="shopping-text">' + escHtml(item.ingredient_text) + '</span>' +
+      '</label>' +
+      '<span class="shopping-sources">' + item.sources.map(function(s) { return escHtml(s); }).join(', ') + '</span>' +
+      (item.is_custom ? '<button class="shopping-delete" data-item-id="' + item.id + '">&times;</button>' : '') +
+    '</div>';
+  }).join('');
+}
+
+// Shopping list event delegation
+document.getElementById('shoppingListContainer').addEventListener('change', function(e) {
+  var cb = e.target.closest('input[type="checkbox"]');
+  if (!cb) return;
+  var itemName = cb.getAttribute('data-item-name');
+  var itemId = cb.getAttribute('data-item-id');
+  var isCustom = cb.getAttribute('data-is-custom') === '1';
+  var checked = cb.checked;
+
+  if (isCustom && itemId) {
+    fetch('/api/meal-plans/' + currentPlanId + '/shopping-list/items/' + itemId, {
+      method: 'PUT',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ is_checked: checked }),
+    }).then(function() { loadShoppingList(); });
+  } else {
+    checkedItems[itemName] = checked;
+    loadShoppingList();
+  }
+});
+
+document.getElementById('shoppingListContainer').addEventListener('click', function(e) {
+  var del = e.target.closest('.shopping-delete');
+  if (!del) return;
+  var itemId = del.getAttribute('data-item-id');
+  fetch('/api/meal-plans/' + currentPlanId + '/shopping-list/items/' + itemId, { method: 'DELETE' })
+    .then(function() { toast('Item removed'); loadShoppingList(); });
+});
+
+function openAddCustomItem() {
+  document.getElementById('customItemText').value = '';
+  openModal('customItemModal');
+}
+
+function saveCustomItem() {
+  var text = document.getElementById('customItemText').value.trim();
+  if (!text) return;
+
+  fetch('/api/meal-plans/' + currentPlanId + '/shopping-list/items', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ ingredient_text: text }),
+  }).then(function() {
+    closeModal('customItemModal');
+    toast('Item added');
+    loadShoppingList();
+  });
+}
+
+function openInstacart() {
+  fetch('/api/meal-plans/' + currentPlanId + '/shopping-list/instacart')
+    .then(function(res) { return res.json(); })
+    .then(function(data) {
+      if (data.url) {
+        window.open(data.url, '_blank');
+      } else {
+        toast(data.error || 'No items to add');
+      }
+    });
+}
+
+// ─── Tabs ───
+
+function switchTab(tab) {
+  document.querySelectorAll('.tab-btn').forEach(function(b) { b.classList.toggle('active', b.dataset.tab === tab); });
+  document.getElementById('recipes-tab').style.display = tab === 'recipes' ? '' : 'none';
+  document.getElementById('shopping-tab').style.display = tab === 'shopping' ? '' : 'none';
+  if (tab === 'shopping') loadShoppingList();
+}
+
+// ─── Init ───
+
+document.addEventListener('DOMContentLoaded', function() {
+  currentWeekStart = mondayOfWeek();
+  loadRecipes();
+  loadOrCreatePlan();
+});
+</script>
+{% endblock %}

@@ -1,0 +1,6 @@
+flask>=3.0
+beautifulsoup4>=4.12
+requests>=2.31
+weasyprint>=60.0
+selenium>=4.15
+webdriver-manager>=4.0

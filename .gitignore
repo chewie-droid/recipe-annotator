@@ -1,0 +1,10 @@
+*.pyc
+__pycache__/
+.pytest_cache/
+recipes.db
+recipes.db-wal
+recipes.db-shm
+.fuse_hidden*
+pytest-cache-files-*
+venv/
+.env

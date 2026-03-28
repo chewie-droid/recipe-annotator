@@ -1,0 +1,644 @@
+{% extends "base.html" %}
+{% block title %}Recipe – RecipeNotes{% endblock %}
+{% block content %}
+<div id="recipeContent">
+  <div style="text-align:center; padding:60px 0; color:var(--text-muted);">Loading recipe...</div>
+</div>
+
+<!-- Annotation Modal -->
+<div class="modal-overlay" id="annotationModal">
+  <div class="modal">
+    <h2 id="annotationModalTitle">Add Annotation</h2>
+    <div class="form-group">
+      <label for="annType">Type</label>
+      <select id="annType">
+        <option value="edit">Edit / Adjustment</option>
+        <option value="substitution">Substitution</option>
+        <option value="tip" selected>Tip / Note</option>
+        <option value="feedback">Feedback</option>
+        <option value="rating">Rating</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label for="annContent">Your Note</label>
+      <textarea id="annContent" rows="4" placeholder="Write your annotation here..."></textarea>
+    </div>
+    <input type="hidden" id="annTargetType">
+    <input type="hidden" id="annTargetIndex">
+    <input type="hidden" id="annOriginalText">
+    <input type="hidden" id="annEditId">
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal('annotationModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveAnnotation()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Inline Edit Modal -->
+<div class="modal-overlay" id="editItemModal">
+  <div class="modal">
+    <h2 id="editItemTitle">Edit Item</h2>
+    <div class="form-group">
+      <label for="editItemValue">Text</label>
+      <textarea id="editItemValue" rows="3"></textarea>
+    </div>
+    <input type="hidden" id="editItemType">
+    <input type="hidden" id="editItemIndex">
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal('editItemModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveItemEdit()">Save Edit</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add Item Modal -->
+<div class="modal-overlay" id="addItemModal">
+  <div class="modal">
+    <h2 id="addItemTitle">Add Item</h2>
+    <div class="form-group">
+      <label for="addItemValue">Text</label>
+      <textarea id="addItemValue" rows="3" placeholder="Enter the new item..."></textarea>
+    </div>
+    <input type="hidden" id="addItemType">
+    <input type="hidden" id="addItemIndex">
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal('addItemModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveItemAdd()">Add</button>
+    </div>
+  </div>
+</div>
+
+<!-- Share Modal -->
+<div class="modal-overlay" id="shareModal">
+  <div class="modal">
+    <h2>Share This Recipe</h2>
+    <p class="text-muted" style="margin-bottom:16px;">Generate a shareable link others can use to view this recipe (and your annotations).</p>
+    <div class="form-group">
+      <label>
+        <input type="checkbox" id="shareAnnotations" checked style="width:auto; margin-right:6px;">
+        Include my annotations
+      </label>
+    </div>
+    <div class="form-group">
+      <label for="shareNote">Personal note for recipients (optional)</label>
+      <textarea id="shareNote" rows="2" placeholder="e.g. I made a few tweaks that made it way better!"></textarea>
+    </div>
+    <div id="shareResult" style="display:none;">
+      <label style="font-size:.85rem; font-weight:600; color:var(--text-muted); margin-bottom:4px; display:block;">Share URL</label>
+      <div class="share-url-box">
+        <input type="text" id="shareUrl" readonly>
+        <button class="btn" onclick="copyShareUrl()">Copy</button>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal('shareModal')">Close</button>
+      <button class="btn btn-primary" id="shareBtn" onclick="doShare()">Generate Link</button>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+const RECIPE_ID = {{ recipe_id }};
+let recipe = null;
+let editMode = false;
+let diffData = null;
+let showDiff = false;
+
+// SVG icon constants
+const ICON = {
+  pencil: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>',
+  trash: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>',
+  plus: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
+  chat: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>',
+  undo: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 102.13-9.36L1 10"/></svg>',
+};
+
+async function loadRecipe() {
+  const res = await fetch(`/api/recipes/${RECIPE_ID}`);
+  if (!res.ok) { document.getElementById('recipeContent').innerHTML = '<p>Recipe not found.</p>'; return; }
+  recipe = await res.json();
+  renderRecipe();
+}
+
+async function loadDiff() {
+  const res = await fetch(`/api/recipes/${RECIPE_ID}/diff`);
+  if (res.ok) diffData = await res.json();
+}
+
+function getAnnotationsFor(targetType, targetIndex) {
+  if (!recipe.annotations) return [];
+  return recipe.annotations.filter(a => a.target_type === targetType && a.target_index === targetIndex);
+}
+
+function getGeneralAnnotations() {
+  if (!recipe.annotations) return [];
+  return recipe.annotations.filter(a => a.target_type === 'general');
+}
+
+function isItemModified(targetType, index) {
+  // Check if current item differs from original at the same index
+  const origField = targetType === 'ingredient' ? 'original_ingredients' : 'original_instructions';
+  const currField = targetType === 'ingredient' ? 'ingredients' : 'instructions';
+  const orig = recipe[origField] || [];
+  const curr = recipe[currField] || [];
+  if (index >= orig.length) return 'added';
+  if (curr[index] !== orig[index]) return 'modified';
+  return null;
+}
+
+function hasAnyChanges() {
+  if (!recipe) return false;
+  const oi = JSON.stringify(recipe.original_ingredients || []);
+  const ci = JSON.stringify(recipe.ingredients || []);
+  const os = JSON.stringify(recipe.original_instructions || []);
+  const cs = JSON.stringify(recipe.instructions || []);
+  return oi !== ci || os !== cs;
+}
+
+function renderAnnotation(a) {
+  return `
+    <div class="annotation annotation-${escHtml(a.annotation_type)}">
+      <div class="annotation-label">${escHtml(a.annotation_type)}</div>
+      <div>${escHtml(a.content)}</div>
+      <div class="annotation-actions">
+        <button class="btn btn-sm btn-icon" title="Edit" onclick="editAnnotation(${a.id}, '${escHtml(a.annotation_type)}', \`${escJs(a.content)}\`)">${ICON.pencil}</button>
+        <button class="btn btn-sm btn-icon btn-danger" title="Delete" onclick="deleteAnnotation(${a.id})">${ICON.trash}</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderIngredientItem(ing, i) {
+  const anns = getAnnotationsFor('ingredient', i);
+  const mod = isItemModified('ingredient', i);
+  const modBadge = mod === 'added' ? '<span class="mod-badge mod-added" title="Added">+</span>'
+    : mod === 'modified' ? '<span class="mod-badge mod-edited" title="Edited">~</span>' : '';
+
+  const editControls = editMode ? `
+    <div class="edit-controls">
+      <button class="btn btn-sm btn-icon" title="Edit" onclick="openEditItem('ingredient', ${i})">${ICON.pencil}</button>
+      <button class="btn btn-sm btn-icon btn-danger" title="Remove" onclick="removeItem('ingredient', ${i})">${ICON.trash}</button>
+    </div>
+  ` : '';
+
+  const addBetween = editMode ? `
+    <button class="btn-add-between" onclick="openAddItem('ingredient', ${i + 1})">
+      ${ICON.plus} Add ingredient
+    </button>
+  ` : '';
+
+  return `
+    <div class="ingredient-item ${mod ? 'item-' + mod : ''}">
+      ${modBadge}
+      <span class="item-text">${escHtml(ing)}</span>
+      ${editControls}
+      <button class="annotate-btn btn btn-sm" onclick="openAnnotation('ingredient', ${i}, \`${escJs(ing)}\`)">
+        ${ICON.chat} Note
+      </button>
+      ${anns.map(renderAnnotation).join('')}
+      ${addBetween}
+    </div>
+  `;
+}
+
+function renderInstructionItem(inst, i) {
+  const anns = getAnnotationsFor('instruction', i);
+  const mod = isItemModified('instruction', i);
+  const modBadge = mod === 'added' ? '<span class="mod-badge mod-added" title="Added">+</span>'
+    : mod === 'modified' ? '<span class="mod-badge mod-edited" title="Edited">~</span>' : '';
+
+  const editControls = editMode ? `
+    <div class="edit-controls">
+      <button class="btn btn-sm btn-icon" title="Edit" onclick="openEditItem('instruction', ${i})">${ICON.pencil}</button>
+      <button class="btn btn-sm btn-icon btn-danger" title="Remove" onclick="removeItem('instruction', ${i})">${ICON.trash}</button>
+    </div>
+  ` : '';
+
+  const addBetween = editMode ? `
+    <button class="btn-add-between" onclick="openAddItem('instruction', ${i + 1})">
+      ${ICON.plus} Add step
+    </button>
+  ` : '';
+
+  return `
+    <div class="instruction-item ${mod ? 'item-' + mod : ''}">
+      <span class="step-num">${i + 1}</span>
+      <div style="flex:1;">
+        ${modBadge}
+        <span class="item-text">${escHtml(inst)}</span>
+        ${editControls}
+        <button class="annotate-btn btn btn-sm" onclick="openAnnotation('instruction', ${i}, \`${escJs(inst)}\`)">
+          ${ICON.chat} Note
+        </button>
+        ${anns.map(renderAnnotation).join('')}
+        ${addBetween}
+      </div>
+    </div>
+  `;
+}
+
+function renderEditHistory() {
+  const edits = recipe.edits || [];
+  if (!edits.length) return '';
+
+  const items = edits.map(e => {
+    const actionClass = e.action === 'add' ? 'added' : e.action === 'remove' ? 'removed' : 'edited';
+    const actionLabel = e.action === 'add' ? 'Added' : e.action === 'remove' ? 'Removed' : 'Edited';
+    const typeLabel = e.target_type === 'ingredient' ? 'Ingredient' : 'Step';
+    const timeAgo = formatTimeAgo(e.created_at);
+
+    let detail = '';
+    if (e.action === 'edit') {
+      detail = `<span class="change-old">${escHtml(e.old_value)}</span> <span class="change-arrow">&rarr;</span> <span class="change-new">${escHtml(e.new_value)}</span>`;
+    } else if (e.action === 'add') {
+      detail = `<span class="change-new">${escHtml(e.new_value)}</span>`;
+    } else {
+      detail = `<span class="change-old">${escHtml(e.old_value)}</span>`;
+    }
+
+    return `
+      <div class="change-item ${actionClass}">
+        <div class="change-header">
+          <span class="change-action ${actionClass}">${actionLabel}</span>
+          <span class="change-target">${typeLabel}</span>
+          <span class="change-timestamp">${timeAgo}</span>
+        </div>
+        <div class="change-detail">${detail}</div>
+        <button class="btn btn-sm change-undo" onclick="undoEdit(${e.id})">
+          ${ICON.undo} Undo
+        </button>
+      </div>
+    `;
+  }).join('');
+
+  return `
+    <div class="changes-panel card mt-24">
+      <div class="flex items-center justify-between" style="margin-bottom:12px;">
+        <h2 style="margin-bottom:0;">Version History</h2>
+        <span class="tag" style="background:var(--blue-light); color:var(--blue);">${edits.length} change${edits.length !== 1 ? 's' : ''}</span>
+      </div>
+      ${items}
+    </div>
+  `;
+}
+
+function renderDiffView() {
+  if (!diffData) return '';
+
+  let html = '<div class="diff-view card mt-24">';
+  html += '<div class="diff-title flex items-center justify-between"><span>Changes from Original</span><button class="btn btn-sm" onclick="toggleDiff()">Hide</button></div>';
+
+  for (const type of ['ingredients', 'instructions']) {
+    const d = diffData[type];
+    if (!d || !d.has_changes) continue;
+
+    html += `<div class="diff-section"><h3>${type === 'ingredients' ? 'Ingredients' : 'Instructions'}</h3>`;
+
+    for (const seg of d.segments) {
+      if (seg.type === 'unchanged') {
+        html += `<div class="diff-item diff-unchanged"><span class="diff-marker">&nbsp;</span><span>${escHtml(seg.text)}</span></div>`;
+      } else if (seg.type === 'modified') {
+        html += `<div class="diff-item diff-modified">
+          <span class="diff-marker">~</span>
+          <div>
+            <div class="diff-old">${escHtml(seg.original_text)}</div>
+            <div class="diff-new">${escHtml(seg.current_text)}</div>
+          </div>
+          ${seg.created_at ? `<span class="diff-time">${formatTimeAgo(seg.created_at)}</span>` : ''}
+        </div>`;
+      } else if (seg.type === 'added') {
+        html += `<div class="diff-item diff-added">
+          <span class="diff-marker">+</span>
+          <span>${escHtml(seg.text)}</span>
+          ${seg.created_at ? `<span class="diff-time">${formatTimeAgo(seg.created_at)}</span>` : ''}
+        </div>`;
+      } else if (seg.type === 'removed') {
+        html += `<div class="diff-item diff-removed">
+          <span class="diff-marker">&minus;</span>
+          <span>${escHtml(seg.text)}</span>
+          ${seg.created_at ? `<span class="diff-time">${formatTimeAgo(seg.created_at)}</span>` : ''}
+        </div>`;
+      }
+    }
+
+    html += '</div>';
+  }
+
+  html += '</div>';
+  return html;
+}
+
+function renderRecipe() {
+  const r = recipe;
+  const el = document.getElementById('recipeContent');
+  const changed = hasAnyChanges();
+
+  const ingredientsHtml = r.ingredients.map((ing, i) => renderIngredientItem(ing, i)).join('');
+  const instructionsHtml = r.instructions.map((inst, i) => renderInstructionItem(inst, i)).join('');
+  const generalAnns = getGeneralAnnotations();
+
+  const addFirstIngredient = editMode ? `<button class="btn-add-between" style="opacity:1; margin:8px 0;" onclick="openAddItem('ingredient', ${r.ingredients.length})">${ICON.plus} Add ingredient</button>` : '';
+  const addFirstStep = editMode ? `<button class="btn-add-between" style="opacity:1; margin:8px 0;" onclick="openAddItem('instruction', ${r.instructions.length})">${ICON.plus} Add step</button>` : '';
+
+  el.innerHTML = `
+    <div class="recipe-header">
+      <a href="/" class="btn btn-sm" style="margin-bottom:12px;">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+        Back
+      </a>
+      <h1>${escHtml(r.title)}</h1>
+      <div class="meta">
+        ${r.author ? `<span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> ${escHtml(r.author)}</span>` : ''}
+        ${r.total_time ? `<span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> ${escHtml(r.total_time)}</span>` : ''}
+        ${r.yield_amount ? `<span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg> ${escHtml(r.yield_amount)}</span>` : ''}
+        ${r.source_url ? `<span><a href="${escHtml(r.source_url)}" target="_blank" rel="noopener" style="color:var(--accent);">View Original</a></span>` : ''}
+      </div>
+    </div>
+
+    ${r.image_url ? `<img class="recipe-image" src="${escHtml(r.image_url)}" alt="${escHtml(r.title)}" onerror="this.style.display='none'">` : ''}
+    ${r.description ? `<p class="recipe-description">${escHtml(r.description)}</p>` : ''}
+
+    <div class="recipe-actions">
+      <button class="btn ${editMode ? 'btn-primary' : ''}" onclick="toggleEditMode()">
+        ${ICON.pencil}
+        ${editMode ? 'Done Editing' : 'Edit Recipe'}
+      </button>
+      ${changed ? `<button class="btn" onclick="toggleDiff()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3h5v5"/><line x1="21" y1="3" x2="14" y2="10"/><path d="M8 21H3v-5"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+        ${showDiff ? 'Hide Changes' : 'Show Changes'}
+      </button>` : ''}
+      <button class="btn" onclick="openAnnotation('general', null, '')">
+        ${ICON.chat} Add Note
+      </button>
+      <button class="btn" onclick="openShareModal()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+        Share
+      </button>
+      <a href="/api/recipes/${r.id}/export/html" class="btn" download>Export HTML</a>
+      <a href="/api/recipes/${r.id}/export/pdf" class="btn" download>Export PDF</a>
+      <button class="btn btn-danger" onclick="deleteRecipe()">${ICON.trash} Delete</button>
+    </div>
+
+    <div class="two-col">
+      <div class="ingredients-section">
+        <div class="card">
+          <h2>Ingredients</h2>
+          ${editMode && r.ingredients.length === 0 ? `<button class="btn-add-between" style="opacity:1; margin:8px 0;" onclick="openAddItem('ingredient', 0)">${ICON.plus} Add ingredient</button>` : ''}
+          ${ingredientsHtml}
+          ${editMode && r.ingredients.length > 0 ? addFirstIngredient : ''}
+        </div>
+      </div>
+      <div class="instructions-section">
+        <div class="card">
+          <h2>Instructions</h2>
+          ${editMode && r.instructions.length === 0 ? `<button class="btn-add-between" style="opacity:1; margin:8px 0;" onclick="openAddItem('instruction', 0)">${ICON.plus} Add step</button>` : ''}
+          ${instructionsHtml}
+          ${editMode && r.instructions.length > 0 ? addFirstStep : ''}
+        </div>
+      </div>
+    </div>
+
+    ${generalAnns.length ? `
+      <div class="general-annotations mt-24">
+        <div class="card">
+          <h2>General Notes &amp; Feedback</h2>
+          ${generalAnns.map(renderAnnotation).join('')}
+        </div>
+      </div>
+    ` : ''}
+
+    ${showDiff && diffData ? renderDiffView() : ''}
+    ${(recipe.edits && recipe.edits.length) ? renderEditHistory() : ''}
+  `;
+}
+
+// ---- Edit Mode ----
+
+async function toggleEditMode() {
+  editMode = !editMode;
+  if (editMode) await loadDiff();
+  renderRecipe();
+}
+
+async function toggleDiff() {
+  showDiff = !showDiff;
+  if (showDiff && !diffData) await loadDiff();
+  renderRecipe();
+}
+
+function openEditItem(targetType, index) {
+  const items = targetType === 'ingredient' ? recipe.ingredients : recipe.instructions;
+  document.getElementById('editItemType').value = targetType;
+  document.getElementById('editItemIndex').value = index;
+  document.getElementById('editItemValue').value = items[index];
+  document.getElementById('editItemTitle').textContent = targetType === 'ingredient' ? 'Edit Ingredient' : 'Edit Step';
+  openModal('editItemModal');
+}
+
+async function saveItemEdit() {
+  const targetType = document.getElementById('editItemType').value;
+  const index = parseInt(document.getElementById('editItemIndex').value);
+  const newValue = document.getElementById('editItemValue').value.trim();
+  if (!newValue) { toast('Please enter a value.'); return; }
+
+  const items = targetType === 'ingredient' ? recipe.ingredients : recipe.instructions;
+  if (newValue === items[index]) { closeModal('editItemModal'); return; }
+
+  const res = await fetch(`/api/recipes/${RECIPE_ID}/edits`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ target_type: targetType, action: 'edit', target_index: index, new_value: newValue })
+  });
+
+  if (!res.ok) { toast('Failed to save edit.'); return; }
+  closeModal('editItemModal');
+  toast('Edit saved.');
+  await loadRecipe();
+  await loadDiff();
+  renderRecipe();
+}
+
+function openAddItem(targetType, index) {
+  document.getElementById('addItemType').value = targetType;
+  document.getElementById('addItemIndex').value = index;
+  document.getElementById('addItemValue').value = '';
+  document.getElementById('addItemTitle').textContent = targetType === 'ingredient' ? 'Add Ingredient' : 'Add Step';
+  openModal('addItemModal');
+}
+
+async function saveItemAdd() {
+  const targetType = document.getElementById('addItemType').value;
+  const index = parseInt(document.getElementById('addItemIndex').value);
+  const newValue = document.getElementById('addItemValue').value.trim();
+  if (!newValue) { toast('Please enter a value.'); return; }
+
+  const res = await fetch(`/api/recipes/${RECIPE_ID}/edits`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ target_type: targetType, action: 'add', target_index: index, new_value: newValue })
+  });
+
+  if (!res.ok) { toast('Failed to add item.'); return; }
+  closeModal('addItemModal');
+  toast('Item added.');
+  await loadRecipe();
+  await loadDiff();
+  renderRecipe();
+}
+
+async function removeItem(targetType, index) {
+  const items = targetType === 'ingredient' ? recipe.ingredients : recipe.instructions;
+  const label = targetType === 'ingredient' ? 'ingredient' : 'step';
+  if (!confirm(`Remove this ${label}?\n\n"${items[index]}"`)) return;
+
+  const res = await fetch(`/api/recipes/${RECIPE_ID}/edits`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ target_type: targetType, action: 'remove', target_index: index })
+  });
+
+  if (!res.ok) { toast('Failed to remove item.'); return; }
+  toast('Item removed.');
+  await loadRecipe();
+  await loadDiff();
+  renderRecipe();
+}
+
+async function undoEdit(editId) {
+  if (!confirm('Undo this change?')) return;
+
+  const res = await fetch(`/api/recipes/${RECIPE_ID}/edits/${editId}/undo`, { method: 'POST' });
+  if (!res.ok) { toast('Failed to undo.'); return; }
+
+  toast('Change undone.');
+  await loadRecipe();
+  await loadDiff();
+  renderRecipe();
+}
+
+// ---- Annotations ----
+
+function openAnnotation(targetType, targetIndex, originalText) {
+  document.getElementById('annTargetType').value = targetType;
+  document.getElementById('annTargetIndex').value = targetIndex !== null ? targetIndex : '';
+  document.getElementById('annOriginalText').value = originalText;
+  document.getElementById('annContent').value = '';
+  document.getElementById('annEditId').value = '';
+  document.getElementById('annType').value = 'tip';
+  document.getElementById('annotationModalTitle').textContent = targetType === 'general' ? 'Add General Note' : 'Add Annotation';
+  openModal('annotationModal');
+}
+
+function editAnnotation(id, type, content) {
+  document.getElementById('annEditId').value = id;
+  document.getElementById('annType').value = type;
+  document.getElementById('annContent').value = content;
+  document.getElementById('annotationModalTitle').textContent = 'Edit Annotation';
+  openModal('annotationModal');
+}
+
+async function saveAnnotation() {
+  const editId = document.getElementById('annEditId').value;
+  const type = document.getElementById('annType').value;
+  const content = document.getElementById('annContent').value.trim();
+  if (!content) { toast('Please write something.'); return; }
+
+  if (editId) {
+    await fetch(`/api/annotations/${editId}`, {
+      method: 'PUT',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ annotation_type: type, content })
+    });
+  } else {
+    const targetType = document.getElementById('annTargetType').value;
+    const targetIndex = document.getElementById('annTargetIndex').value;
+    const originalText = document.getElementById('annOriginalText').value;
+    await fetch(`/api/recipes/${RECIPE_ID}/annotations`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        target_type: targetType,
+        target_index: targetIndex !== '' ? parseInt(targetIndex) : null,
+        annotation_type: type,
+        content,
+        original_text: originalText,
+      })
+    });
+  }
+  closeModal('annotationModal');
+  toast('Annotation saved!');
+  await loadRecipe();
+}
+
+async function deleteAnnotation(id) {
+  if (!confirm('Delete this annotation?')) return;
+  await fetch(`/api/annotations/${id}`, { method: 'DELETE' });
+  toast('Annotation deleted.');
+  await loadRecipe();
+}
+
+async function deleteRecipe() {
+  if (!confirm('Delete this recipe and all its annotations? This cannot be undone.')) return;
+  await fetch(`/api/recipes/${RECIPE_ID}`, { method: 'DELETE' });
+  window.location.href = '/';
+}
+
+// ---- Share ----
+
+function openShareModal() {
+  document.getElementById('shareResult').style.display = 'none';
+  document.getElementById('shareBtn').style.display = '';
+  document.getElementById('shareNote').value = '';
+  document.getElementById('shareAnnotations').checked = true;
+  openModal('shareModal');
+}
+
+async function doShare() {
+  const include_annotations = document.getElementById('shareAnnotations').checked;
+  const note = document.getElementById('shareNote').value;
+  const res = await fetch(`/api/recipes/${RECIPE_ID}/share`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ include_annotations, note })
+  });
+  const data = await res.json();
+  document.getElementById('shareUrl').value = data.url;
+  document.getElementById('shareResult').style.display = 'block';
+  document.getElementById('shareBtn').style.display = 'none';
+}
+
+function copyShareUrl() {
+  const input = document.getElementById('shareUrl');
+  input.select();
+  navigator.clipboard.writeText(input.value);
+  toast('Link copied to clipboard!');
+}
+
+// ---- Utilities ----
+
+function escJs(str) {
+  return String(str).replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$/g, '\\$');
+}
+
+function formatTimeAgo(dateStr) {
+  if (!dateStr) return '';
+  const date = new Date(dateStr + (dateStr.includes('Z') || dateStr.includes('+') ? '' : 'Z'));
+  const now = new Date();
+  const diffMs = now - date;
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  if (days < 7) return `${days}d ago`;
+  return date.toLocaleDateString();
+}
+
+// ---- Init ----
+loadRecipe();
+</script>
+{% endblock %}

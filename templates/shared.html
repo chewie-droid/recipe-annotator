@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}Shared Recipe{% endblock %}
+{% block content %}
+<div id="sharedContent">
+  <div style="text-align:center; padding:60px 0; color:var(--text-muted);">Loading shared recipe...</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const TOKEN = "{{ token }}";
+
+async function loadShared() {
+  const res = await fetch(`/api/share/${TOKEN}`);
+  if (!res.ok) {
+    document.getElementById('sharedContent').innerHTML = '<div class="empty-state"><h3>Share link not found</h3><p>This link may have expired or been removed.</p></div>';
+    return;
+  }
+  const r = await res.json();
+  renderShared(r);
+}
+
+function renderAnnotation(a) {
+  return `
+    <div class="annotation annotation-${escHtml(a.annotation_type)}">
+      <div class="annotation-label">${escHtml(a.annotation_type)}</div>
+      <div>${escHtml(a.content)}</div>
+    </div>
+  `;
+}
+
+function getAnns(annotations, targetType, targetIndex) {
+  return (annotations || []).filter(a => a.target_type === targetType && a.target_index === targetIndex);
+}
+
+function renderShared(r) {
+  const el = document.getElementById('sharedContent');
+  const generalAnns = (r.annotations || []).filter(a => a.target_type === 'general');
+
+  const ingredientsHtml = r.ingredients.map((ing, i) => {
+    const anns = getAnns(r.annotations, 'ingredient', i);
+    return `
+      <div class="ingredient-item">
+        <span class="item-text">${escHtml(ing)}</span>
+        ${anns.map(renderAnnotation).join('')}
+      </div>
+    `;
+  }).join('');
+
+  const instructionsHtml = r.instructions.map((inst, i) => {
+    const anns = getAnns(r.annotations, 'instruction', i);
+    return `
+      <div class="instruction-item">
+        <span class="step-num">${i + 1}</span>
+        <div style="flex:1;">
+          <span class="item-text">${escHtml(inst)}</span>
+          ${anns.map(renderAnnotation).join('')}
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  el.innerHTML = `
+    <div style="background:var(--accent-light); border:1px solid var(--accent); border-radius:var(--radius); padding:12px 16px; margin-bottom:24px; font-size:.9rem;">
+      <strong>Shared Recipe</strong>
+      ${r.note ? ` — "${escHtml(r.note)}"` : ''}
+    </div>
+
+    <div class="recipe-header">
+      <h1>${escHtml(r.title)}</h1>
+      <div class="meta">
+        ${r.author ? `<span>${escHtml(r.author)}</span>` : ''}
+        ${r.total_time ? `<span>${escHtml(r.total_time)}</span>` : ''}
+        ${r.yield_amount ? `<span>${escHtml(r.yield_amount)}</span>` : ''}
+        ${r.source_url ? `<span><a href="${escHtml(r.source_url)}" target="_blank" rel="noopener" style="color:var(--accent);">View Original</a></span>` : ''}
+      </div>
+    </div>
+
+    ${r.image_url ? `<img class="recipe-image" src="${escHtml(r.image_url)}" alt="${escHtml(r.title)}" onerror="this.style.display='none'">` : ''}
+    ${r.description ? `<p class="recipe-description">${escHtml(r.description)}</p>` : ''}
+
+    <div class="two-col">
+      <div class="ingredients-section">
+        <div class="card">
+          <h2>Ingredients</h2>
+          ${ingredientsHtml}
+        </div>
+      </div>
+      <div class="instructions-section">
+        <div class="card">
+          <h2>Instructions</h2>
+          ${instructionsHtml}
+        </div>
+      </div>
+    </div>
+
+    ${generalAnns.length ? `
+      <div class="general-annotations mt-24">
+        <div class="card">
+          <h2>Notes &amp; Feedback</h2>
+          ${generalAnns.map(renderAnnotation).join('')}
+        </div>
+      </div>
+    ` : ''}
+  `;
+}
+
+loadShared();
+</script>
+{% endblock %}

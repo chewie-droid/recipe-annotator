@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hero">
+  <h1>Your Recipe Collection</h1>
+  <p>Import recipes, add your personal notes and adjustments, then share your versions with others.</p>
+</div>
+
+<div class="actions-bar">
+  <div class="search-box">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    <input type="text" id="searchInput" placeholder="Search recipes..." oninput="filterRecipes()">
+  </div>
+</div>
+
+<div id="recipeGrid" class="recipe-grid"></div>
+<div id="emptyState" class="empty-state" style="display:none;">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+  <h3>No recipes yet</h3>
+  <p>Import a recipe from a URL or add one manually to get started.</p>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+let allRecipes = [];
+
+async function loadRecipes() {
+  const res = await fetch('/api/recipes');
+  allRecipes = await res.json();
+  renderRecipes(allRecipes);
+}
+
+function renderRecipes(recipes) {
+  const grid = document.getElementById('recipeGrid');
+  const empty = document.getElementById('emptyState');
+  if (!recipes.length) {
+    grid.innerHTML = '';
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+  grid.innerHTML = recipes.map(r => `
+    <a href="/recipe/${r.id}" class="recipe-card card">
+      ${r.image_url ? `<img class="card-img" src="${escHtml(r.image_url)}" alt="" onerror="this.style.display='none'">` : ''}
+      <div class="card-body">
+        <h3>${escHtml(r.title)}</h3>
+        <div class="card-meta">
+          ${r.author ? escHtml(r.author) : ''}
+          ${r.total_time ? ' · ' + escHtml(r.total_time) : ''}
+          ${r.yield_amount ? ' · ' + escHtml(r.yield_amount) : ''}
+        </div>
+        ${r.tags && r.tags.length ? `<div class="card-tags">${r.tags.slice(0,4).map(t => `<span class="tag">${escHtml(t)}</span>`).join('')}</div>` : ''}
+      </div>
+    </a>
+  `).join('');
+}
+
+function filterRecipes() {
+  const q = document.getElementById('searchInput').value.toLowerCase();
+  if (!q) return renderRecipes(allRecipes);
+  const filtered = allRecipes.filter(r =>
+    r.title.toLowerCase().includes(q) ||
+    (r.author || '').toLowerCase().includes(q) ||
+    (r.tags || []).some(t => t.toLowerCase().includes(q))
+  );
+  renderRecipes(filtered);
+}
+
+loadRecipes();
+</script>
+{% endblock %}

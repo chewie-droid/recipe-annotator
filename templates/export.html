@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>{{ recipe.title }} – Recipe</title>
+<style>
+  body { font-family: Georgia, 'Times New Roman', serif; max-width: 700px; margin: 40px auto; padding: 0 24px; color: #2c2825; line-height: 1.7; }
+  h1 { font-size: 2rem; margin-bottom: 4px; }
+  .meta { color: #7a7268; font-size: .9rem; margin-bottom: 20px; }
+  .description { color: #555; margin-bottom: 24px; font-style: italic; }
+  h2 { font-size: 1.3rem; margin-top: 28px; margin-bottom: 12px; border-bottom: 2px solid #c85d3a; padding-bottom: 4px; }
+  ul, ol { margin-left: 20px; margin-bottom: 16px; }
+  li { margin-bottom: 8px; }
+  .annotation { margin: 4px 0 8px 16px; padding: 6px 12px; border-left: 3px solid; border-radius: 4px; font-size: .85rem; }
+  .ann-edit { background: #edf2fd; border-color: #3a6bc8; }
+  .ann-substitution { background: #edf7f1; border-color: #3a8a5c; }
+  .ann-tip { background: #fdf8ec; border-color: #d4a027; }
+  .ann-feedback { background: #f3edfd; border-color: #7a3ac8; }
+  .ann-rating { background: #fdf0ec; border-color: #c85d3a; }
+  .ann-label { font-weight: bold; font-size: .75rem; text-transform: uppercase; letter-spacing: .5px; }
+  .footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid #e8e4df; font-size: .8rem; color: #999; }
+  @media print { body { margin: 20px; } }
+</style>
+</head>
+<body>
+  <h1>{{ recipe.title }}</h1>
+  <div class="meta">
+    {% if recipe.author %}By {{ recipe.author }}{% endif %}
+    {% if recipe.total_time %} · {{ recipe.total_time }}{% endif %}
+    {% if recipe.yield_amount %} · {{ recipe.yield_amount }}{% endif %}
+  </div>
+
+  {% if recipe.description %}
+  <div class="description">{{ recipe.description }}</div>
+  {% endif %}
+
+  <h2>Ingredients</h2>
+  <ul>
+  {% for ing in ingredients %}
+    <li>
+      {{ ing }}
+      {% for a in annotations if a.target_type == 'ingredient' and a.target_index == loop.index0 %}
+      <div class="annotation ann-{{ a.annotation_type }}">
+        <span class="ann-label">{{ a.annotation_type }}:</span> {{ a.content }}
+      </div>
+      {% endfor %}
+    </li>
+  {% endfor %}
+  </ul>
+
+  <h2>Instructions</h2>
+  <ol>
+  {% for inst in instructions %}
+    <li>
+      {{ inst }}
+      {% for a in annotations if a.target_type == 'instruction' and a.target_index == loop.index0 %}
+      <div class="annotation ann-{{ a.annotation_type }}">
+        <span class="ann-label">{{ a.annotation_type }}:</span> {{ a.content }}
+      </div>
+      {% endfor %}
+    </li>
+  {% endfor %}
+  </ol>
+
+  {% set general_anns = [] %}
+  {% for a in annotations if a.target_type == 'general' %}
+    {% if true %}
+    <div class="annotation ann-{{ a.annotation_type }}" style="margin-left:0;">
+      <span class="ann-label">{{ a.annotation_type }}:</span> {{ a.content }}
+    </div>
+    {% endif %}
+  {% endfor %}
+
+  {% if edits %}
+  <h2>Change Log</h2>
+  <div style="font-size:.85rem;">
+  {% for e in edits %}
+    <div style="padding:4px 0; border-bottom:1px solid #eee;">
+      <strong style="text-transform:capitalize;">{{ e.action }}</strong>
+      {{ 'ingredient' if e.target_type == 'ingredient' else 'step' }}:
+      {% if e.action == 'edit' %}
+        <span style="text-decoration:line-through; opacity:.6;">{{ e.old_value }}</span>
+        &rarr; {{ e.new_value }}
+      {% elif e.action == 'add' %}
+        {{ e.new_value }}
+      {% elif e.action == 'remove' %}
+        <span style="text-decoration:line-through; opacity:.6;">{{ e.old_value }}</span>
+      {% endif %}
+      <span style="color:#999; font-size:.8rem;"> · {{ e.created_at }}</span>
+    </div>
+  {% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="footer">
+    Exported from RecipeNotes
+    {% if recipe.source_url %} · Original: {{ recipe.source_url }}{% endif %}
+  </div>
+</body>
+</html>
